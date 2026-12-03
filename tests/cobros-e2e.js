@@ -103,7 +103,7 @@ Object.fromEntries([].concat(...Array.from({ length: 21 }, (x, i) => { const f =
   ok(await page.isDisabled('#cnEmitir'), 'un descuento mayor que el subtotal no deja emitir');
   await page.check('input[name="cnTipo"][value=""]'); await page.waitForFunction(() => !document.getElementById('cnBloqueo'));
   await db('poner', 'pesajes/sinp', { fecha: MES.desde, hora: '09:00', entregaN: 1, productoId: 'hal', cantidad: 3, unidad: 'kg', trabajadorId: 't1', anulado: false, creadoPor: 'u-1001', en: 1, clienteId: 'c1' });
-  await db('poner', 'precios/hal_c1_2026-01-01', { productoId: 'hal', clienteId: 'c1', neto: 1300, desde: MES.desde > '2026-11-02' ? MES.desde : '2026-11-02', en: 1 });
+  await db('poner', 'precios/hal_c1_2026-01-01', { productoId: 'hal', clienteId: 'c1', neto: 1300, desde: sumar(MES.desde, 1), en: 1 });   // vigente desde el día siguiente al pesaje: ese pesaje queda sin precio (sirve en cualquier mes)
   await page.keyboard.press('Escape'); await cerrada(); await tocar('[data-act="cob-nuevo"]'); await page.waitForSelector('#cnCliente'); await page.selectOption('#cnCliente', 'c1');
   await page.fill('#cnMes', V.mesDe(HOY)); await page.waitForSelector('#cnBloqueo');
   ok(/Falta el precio de Hallulla para Supermercado/.test(await texto('#cnBloqueo')) && await page.isDisabled('#cnEmitir'), 'un pan sin precio para ese cliente bloquea la emisión');
@@ -253,7 +253,9 @@ Object.fromEntries([].concat(...Array.from({ length: 21 }, (x, i) => { const f =
   const cs = (await docs('cobros')).map(x => Object.assign(x, { numero: Number(x.numero) })), as = await docs('abonos'), enMes = cs.filter(x => x.hasta >= MES.desde && x.hasta <= MES.hasta), vivos = enMes.filter(x => !x.anulado);
   const saldoMes = vivos.reduce((t, x) => t + A.estado(x, as, HOY).saldo, 0);
   ok(xl.orden.includes('Cobros') && xl.orden.includes('Abonos') && hc[vivos.length + 1][9] === saldoMes && sumaCol(hc, 9, 1, vivos.length + 1) === saldoMes, 'el Excel trae «Cobros» con el saldo de cada cobro (suma ' + C.pesos(saldoMes) + ') y «Abonos»');
-  ok(hc.some(f => /Anulado/.test(String(f[10] || ''))), 'el cobro anulado va al final, sin sumar');
+  // El N.º 0001 (anulado) es semanal: en los primeros días del mes su semana terminó el mes anterior y no entra en este Excel.
+  const anuladoEnMes = enMes.some(x => x.anulado), filaAnulada = hc.some(f => /Anulado/.test(String(f[10] || '')));
+  ok(anuladoEnMes ? filaAnulada : !filaAnulada, anuladoEnMes ? 'el cobro anulado va al final, sin sumar' : 'el cobro anulado es de otro mes (su semana terminó el mes pasado) y no aparece');
   await salir();
 
   console.log('14. El externo');
